@@ -203,6 +203,10 @@ fn parse_config_doc(text: &str, path: &Path) -> io::Result<toml::Table> {
     if text.trim().is_empty() {
         return Ok(toml::Table::new());
     }
+    // In toml 1.x the two entry points are split: `from_str` parses a full
+    // document (a `key = value` table), while `str::parse::<Value>` parses a
+    // single *bare* value and dies on a real config with "unexpected content,
+    // expected nothing". So: from_str, not parse.
     toml::from_str::<toml::Value>(text)
         .map_err(|e| {
             io::Error::new(
