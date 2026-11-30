@@ -184,6 +184,12 @@ vpxtool b2s extract backglass-folder/   # every .directb2s/.b2spro in the folder
 
 Accepts files, folders (all `.directb2s`/`.b2spro` inside), or a mix; `b2s import` takes the same.
 
+With `--markdmd` the DMD rectangle the file *already stores* is drawn onto the matching exported image - a bright box, the word `DMD`, and any fully transparent pixels inside it painted chroma-key green. `Target="Backglass"` marks the `BackglassImage`, `Target="ScoreView"` marks the `DMDImage`. The rectangle is read from the file's `<DMD Target=".." X=".." Y=".." W=".." H=".."/>` element (written by `b2s stampdmd`), never guessed - a native file that carries no such tag extracts untouched, so `--markdmd` is a way to eyeball the stamped position.
+
+```shell
+vpxtool b2s extract --markdmd "stamped-table.directb2s"   # backglass with the DMD box marked
+```
+
 `b2s stampdmd` writes the `<DMD Target=".." X=".." Y=".." W=".." H=".." GlassRoughness=".."/>` element into the backglass files, so B2S renders the rom's DMD in the right window. `Target` is `Backglass` when the file has a grill strip (the classic punch-out in the backglass) and `ScoreView` when it carries a `DMDImage` (the FullDMD canvas); a file with both gets both elements, in one `<Displays>` block. The rectangle is detected from the file itself by locating the DMD window of the grill strip in the embedded backglass image; when no window is found, the position configured for the table's rom (the `cGameName` from the table script, sidecar `.vbs` first) in `DmdDevice.ini` is mapped into the backglass image. The files are edited in place and the base64 payloads are copied through untouched, so only the DMD element changes; a `.bak` copy is kept unless `--no-backup`. Without `--write` this is a dry run. The path can be a folder tree, one `.vpx` or one `.directb2s`/`.b2spro`; the partner file of a matching name is found next to it. A file that already carries a `<DMD>` tag is the marker of a finished backglass - authored by a B2S editor or stamped by an earlier run - and is left alone; `--force` overwrites it.
 
 ```sh

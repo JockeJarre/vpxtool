@@ -10,7 +10,8 @@
 use std::fs;
 use std::path::Path;
 
-use crate::b2s::xml;
+use crate::b2s::mark::{self, Marked};
+use crate::b2s::xml::{self, B2sFile};
 
 /// One image written out by [`extract`].
 #[derive(Debug)]
@@ -33,12 +34,22 @@ pub struct SkippedImage {
 pub struct ExtractOutcome {
     pub written: Vec<ExtractedFile>,
     pub skipped: Vec<SkippedImage>,
+    /// images annotated by `--markdmd`, each with the `<DMD>` tag it shows
+    pub marked: Vec<Marked>,
+    /// `--markdmd` notes: a `<DMD>` tag whose image is missing/undecodable
+    pub mark_notes: Vec<String>,
 }
 
 /// Extracts every image of the file into `output_dir`, creating it when
 /// missing. Files are named `<element-lowercase>.<real-format>`; a repeated
 /// element (dual backglass thumbnails) gets a numeric suffix.
-pub fn extract(path: &Path, output_dir: &Path) -> Result<ExtractOutcome, String> {
+///
+/// With `markdmd`, the DMD rectangles the file *already stores* (its
+/// `<DMD Target X Y W H/>` tags, written by `b2s stampdmd`) are drawn onto the
+/// matching exported image - a bright box, the word `DMD`, and transparent
+/// pixels inside the box painted chroma-key green. Marked images are written
+/// as PNG; nothing is guessed, a file without the tags extracts untouched.
+pub fn extract(path: &Path, output_dir: &Path, markdmd: bool) -> Result<ExtractOutcome, String> {
     let b2s = xml::probe(path, true)?;
     fs::create_dir_all(output_dir).map_err(|e| format!("create {}: {e}", output_dir.display()))?;
 
@@ -75,7 +86,56 @@ pub fn extract(path: &Path, output_dir: &Path) -> Result<ExtractOutcome, String>
             bytes: bytes.len(),
         });
     }
+
+    if markdmd {
+        annotate(&b2s, output_dir, &mut outcome)?;
+    }
     Ok(outcome)
+}
+
+/// Overwrite the images the file's `<DMD>` tags point at with annotated
+/// copies. Each marked image is re-encoded as PNG (the annotation needs
+/// pixels a JPEG has none of), replacing the payload `extract` just wrote.
+fn annotate(b2s: &B2sFile, output_dir: &Path, outcome: &mut ExtractOutcome) -> Result<(), String> {
+    let (marked, notes) = mark::mark(b2s);
+    for m in &marked {
+        // find the payload extract decoded for this element, annotate it, and
+        // write it over the file of the same name extract chose
+        let Some(bytes) = b2s
+            .images
+            .iter()
+            .find(|i| i.element.eq_ignore_ascii_case(&m.element))
+            .and_then(|i| i.bytes.as_deref())
+        else {
+            continue;
+        };
+        let (img, _) =
+            mark::mark_image(bytes, m.rect).map_err(|e| format!("{}: {e}", m.element))?;
+        let dest = outcome
+            .written
+            .iter()
+            .find(|w| w.element.eq_ignore_ascii_case(&m.element))
+            .map(|w| w.path.clone())
+            .unwrap_or_else(|| output_dir.join(format!("{}.png", m.element)));
+        // re-encode as PNG so the chroma-key alpha and the box survive
+        let png_dest = dest.with_extension("png");
+        img.save(&png_dest)
+            .map_err(|e| format!("write {}: {e}", png_dest.display()))?;
+        if png_dest != dest {
+            // the payload was, say, a .jpg: replace it with the marked .png
+            let _ = std::fs::remove_file(&dest);
+            if let Some(w) = outcome
+                .written
+                .iter_mut()
+                .find(|w| w.element.eq_ignore_ascii_case(&m.element))
+            {
+                w.path = png_dest.clone();
+            }
+        }
+    }
+    outcome.marked = marked;
+    outcome.mark_notes = notes;
+    Ok(())
 }
 
 /// One image written back into the file by [`import`].
@@ -337,7 +397,7 @@ mod tests {
         let original = fs::read(&path).unwrap();
         let out = std::env::temp_dir().join("vpxtool-b2s-roundtrip.out");
         let _ = fs::remove_dir_all(&out);
-        let outcome = extract(&path, &out).unwrap();
+        let outcome = extract(&path, &out, false).unwrap();
         assert_eq!(
             outcome.written.len(),
             1,
@@ -393,7 +453,7 @@ mod tests {
         let out = std::env::temp_dir().join("vpxtool-b2s-extract-tests.out");
         let _ = fs::remove_dir_all(&out);
         let _ = fs::remove_file(&out);
-        let outcome = extract(&path, &out).unwrap();
+        let outcome = extract(&path, &out, false).unwrap();
         assert_eq!(outcome.written.len(), 2);
         assert_eq!(outcome.skipped.len(), 1);
         assert_eq!(outcome.skipped[0].element, "DMDImage");

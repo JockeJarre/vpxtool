@@ -82,6 +82,7 @@ const ARG_INI_TARGET: &str = "INI_TARGET";
 const ARG_GLASS: &str = "GLASS";
 const ARG_WRITE: &str = "WRITE";
 const ARG_NO_BACKUP: &str = "NO_BACKUP";
+const ARG_MARKDMD: &str = "MARKDMD";
 const ARG_NO_HOLE: &str = "NO_HOLE";
 const ARG_LIMIT: &str = "LIMIT";
 const ARG_JOBS: &str = "JOBS";
@@ -1640,6 +1641,12 @@ fn build_command() -> Command {
                                 .long("force")
                                 .num_args(0)
                                 .help("Do not ask for confirmation before overwriting an existing output directory"),
+                        )
+                        .arg(
+                            Arg::new(ARG_MARKDMD)
+                                .long("markdmd")
+                                .num_args(0)
+                                .help("Draw the <DMD> rectangle the file already stores onto the exported image: a bright box, the word DMD, and transparent pixels inside it painted chroma-key green. Only files stamped by b2s stampdmd carry the rectangle; others extract untouched"),
                         ),
                 )
                 .subcommand(
@@ -4273,6 +4280,7 @@ fn handle_b2s_extract(sub_matches: &ArgMatches) -> io::Result<ExitCode> {
             .unwrap_or_default(),
     )?;
     let force = sub_matches.get_flag(ARG_FORCE);
+    let markdmd = sub_matches.get_flag(ARG_MARKDMD);
     let out_flag = sub_matches
         .get_one::<String>(ARG_OUTPUT_DIR)
         .map(PathBuf::from);
@@ -4310,7 +4318,8 @@ fn handle_b2s_extract(sub_matches: &ArgMatches) -> io::Result<ExitCode> {
                 }
             }
         }
-        let outcome = crate::b2s::extract::extract(path, &out_dir).map_err(io::Error::other)?;
+        let outcome =
+            crate::b2s::extract::extract(path, &out_dir, markdmd).map_err(io::Error::other)?;
         crate::println!("Writing to {}", out_dir.display())?;
         for written in &outcome.written {
             crate::println!(
@@ -4327,6 +4336,17 @@ fn handle_b2s_extract(sub_matches: &ArgMatches) -> io::Result<ExitCode> {
                 skipped.element,
                 skipped.reason
             )?;
+        }
+        for marked in &outcome.marked {
+            crate::println!(
+                "  marked {} on {} ({})",
+                marked.target,
+                marked.element,
+                marked.rect
+            )?;
+        }
+        for note in &outcome.mark_notes {
+            crate::println!("  [NOTE] {}: {}", path.display(), note)?;
         }
     }
     Ok(ExitCode::SUCCESS)

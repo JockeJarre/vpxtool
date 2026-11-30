@@ -14,6 +14,7 @@
 pub mod dmdini;
 pub mod extract;
 pub mod hole;
+pub mod mark;
 pub mod report;
 pub mod rom;
 pub mod scan;
