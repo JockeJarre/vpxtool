@@ -109,8 +109,10 @@ fn annotate(b2s: &B2sFile, output_dir: &Path, outcome: &mut ExtractOutcome) -> R
         else {
             continue;
         };
-        let (img, _) =
-            mark::mark_image(bytes, m.rect).map_err(|e| format!("{}: {e}", m.element))?;
+        let label = mark::label_for_target(&m.target);
+        let color = mark::color_for_target(&m.target);
+        let (img, _) = mark::mark_image(bytes, m.rect, &label, color)
+            .map_err(|e| format!("{}: {e}", m.element))?;
         let dest = outcome
             .written
             .iter()
