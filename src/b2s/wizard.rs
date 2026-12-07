@@ -833,7 +833,7 @@ pub fn run(args: &WizardArgs) -> io::Result<()> {
     // starts from them, and an interrupted scan is not starting over
     let vpx = detect_vpx_executable(&ini_path);
     let ini_target_s = ini_target.to_string();
-    crate::config::set_b2s_answers(&crate::config::B2sAnswersInput {
+    let answers_path = crate::config::set_b2s_answers(&crate::config::B2sAnswersInput {
         ini: Some(&ini_path),
         screenres: screenres.as_deref(),
         playfield_w: Some(playfield_w as i64),
@@ -842,7 +842,10 @@ pub fn run(args: &WizardArgs) -> io::Result<()> {
         ini_target: Some(&ini_target_s),
         vpx_executable: vpx.as_deref(),
     })?;
-    crate::println!("  answers saved to the vpxtool config")?;
+    crate::println!(
+        "  answers saved to the vpxtool config: {}",
+        answers_path.display()
+    )?;
     let records = super::scan::scan_quiet(ScanArgs {
         target: args.target.clone(),
         ini: Some(ini_path.clone()),
