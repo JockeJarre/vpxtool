@@ -311,10 +311,12 @@ fn scan_impl(args: ScanArgs, quiet: bool) -> Result<Vec<Record>, String> {
         for item in &work {
             let cost = item.cost();
             budget.claim(cost);
+            crate::b2s::set_current_file(item.label());
             out.push(match item {
                 Work::Table { dir, name } => scan_catch(dir, name, &ini, policy),
                 Work::Solo { path } => scan_b2s_only(path, &ini, policy),
             });
+            crate::b2s::set_current_file(None);
             budget.release(cost);
             report_progress(out.len(), total);
         }
@@ -344,10 +346,12 @@ fn scan_impl(args: ScanArgs, quiet: bool) -> Result<Vec<Record>, String> {
                             // the budget is held by bigger files, wait for one
                             std::thread::sleep(std::time::Duration::from_millis(50));
                         }
+                        crate::b2s::set_current_file(item.label());
                         let rec = match item {
                             Work::Table { dir, name } => scan_catch(dir, name, ini, policy),
                             Work::Solo { path } => scan_b2s_only(path, ini, policy),
                         };
+                        crate::b2s::set_current_file(None);
                         budget.release(cost);
                         out.lock().unwrap().push(rec);
                         report_progress(done.fetch_add(1, Ordering::SeqCst) + 1, total);
@@ -979,6 +983,14 @@ enum Work {
 }
 
 impl Work {
+    /// The file this work item reads, for the log context.
+    fn label(&self) -> Option<PathBuf> {
+        match self {
+            Work::Table { dir, name } => Some(dir.join(name)),
+            Work::Solo { path } => Some(path.clone()),
+        }
+    }
+
     fn cost(&self) -> i64 {
         match self {
             Work::Table { dir, name } => estimate(dir, name),

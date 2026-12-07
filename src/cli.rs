@@ -217,9 +217,14 @@ fn init_logging(verbose: bool) {
         builder.format(move |buf, record| {
             let elapsed = start.elapsed().unwrap();
             let warn_style = buf.default_level_style(record.level());
+            // a scan marks the file it is reading; a warning then says which
+            // table or backglass produced it
+            let context = crate::b2s::current_file()
+                .map(|p| format!(" [{}]", p.display()))
+                .unwrap_or_default();
             writeln!(
                 buf,
-                "[{:>8}.{:03}] {warn_style}{:<5}{warn_style:#} {}",
+                "[{:>8}.{:03}] {warn_style}{:<5}{warn_style:#}{context} {}",
                 elapsed.as_secs(),
                 elapsed.subsec_millis(),
                 record.level(),

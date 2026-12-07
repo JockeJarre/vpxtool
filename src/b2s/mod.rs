@@ -12,6 +12,24 @@
 //! [`docs/b2s-dmd.md`](../../../docs/b2s-dmd.md).
 
 pub mod dmdini;
+
+thread_local! {
+    /// The file the current thread is working on. Log lines pick it up (see
+    /// `init_logging` in `cli.rs`), so a warning from deep inside a parse says
+    /// which table or backglass caused it.
+    static CURRENT_FILE: std::cell::RefCell<Option<PathBuf>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Marks the file the current thread is scanning; `None` clears the mark.
+pub fn set_current_file(path: Option<PathBuf>) {
+    CURRENT_FILE.with(|c| *c.borrow_mut() = path);
+}
+
+/// The file the current thread is scanning, if `set_current_file` marked one.
+pub fn current_file() -> Option<PathBuf> {
+    CURRENT_FILE.with(|c| c.borrow().clone())
+}
 pub mod extract;
 pub mod hole;
 pub mod mark;
@@ -281,4 +299,18 @@ pub fn default_ini(extra: &[PathBuf]) -> PathBuf {
         .chain(INI_CANDIDATES.iter().map(PathBuf::from))
         .find(|p| std::fs::metadata(p).map(|m| m.len() > 0).unwrap_or(false))
         .unwrap_or_else(|| PathBuf::from(INI_CANDIDATES[0]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_current_file_mark_follows_the_thread() {
+        assert_eq!(current_file(), None);
+        set_current_file(Some(PathBuf::from("table.vpx")));
+        assert_eq!(current_file(), Some(PathBuf::from("table.vpx")));
+        set_current_file(None);
+        assert_eq!(current_file(), None);
+    }
 }
