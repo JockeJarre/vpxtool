@@ -24,3 +24,6 @@ b2s-testdata/*
 !b2s-testdata/README.md
 DmdDeviceLG-DualUP.ini
 ScreenRes.txt
+
+# html files, e.g. pi session exports
+*.html
